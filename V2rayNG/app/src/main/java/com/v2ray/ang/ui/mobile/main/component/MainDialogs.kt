@@ -56,7 +56,6 @@ fun MainDialogs(
     showDonate: Boolean,
     onDismissDonate: () -> Unit,
     onCopyDonationAddress: (String) -> Unit,
-    onOpenAuthorTelegram: () -> Unit,
 ) {
     if (showDelAllConfirm) {
         DeleteConfirmDialog(
@@ -88,7 +87,7 @@ fun MainDialogs(
         )
     }
     if (showDonate) {
-        DonateDialog(onCopy = onCopyDonationAddress, onOpenAuthor = onOpenAuthorTelegram, onDismiss = onDismissDonate)
+        DonateDialog(onCopy = onCopyDonationAddress, onDismiss = onDismissDonate)
     }
 }
 
@@ -97,7 +96,7 @@ fun MainDialogs(
  * ID, a link to the author's Telegram; OK closes it.
  */
 @Composable
-private fun DonateDialog(onCopy: (String) -> Unit, onOpenAuthor: () -> Unit, onDismiss: () -> Unit) {
+private fun DonateDialog(onCopy: (String) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.title_donate)) },
@@ -124,26 +123,6 @@ private fun DonateDialog(onCopy: (String) -> Unit, onOpenAuthor: () -> Unit, onD
                                 contentDescription = stringResource(R.string.acc_copy_address, network)
                             )
                         }
-                    }
-                }
-                // The author's ID below the wallets, a link to the author's Telegram
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "ID", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            text = AppConfig.AUTHOR_ID,
-                            modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAuthor),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontFamily = FontFamily.Monospace,
-                            textDecoration = TextDecoration.Underline
-                        )
-                    }
-                    IconButton(onClick = onOpenAuthor) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_telegram_24dp),
-                            contentDescription = stringResource(R.string.title_tg_channel)
-                        )
                     }
                 }
             }

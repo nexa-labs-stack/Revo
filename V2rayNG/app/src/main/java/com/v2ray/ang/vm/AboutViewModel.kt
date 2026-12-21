@@ -17,20 +17,16 @@ class AboutViewModel(application: Application) : BaseViewModel(application) {
     val appIdText: String = BuildConfig.APPLICATION_ID
 
     fun openSourceCodeUrl(context: Context) {
-        Utils.openUri(context, AppConfig.APP_URL)
+        if (AppConfig.SOURCE_CODE_URL.isNotBlank()) Utils.openUri(context, AppConfig.SOURCE_CODE_URL)
     }
 
-    fun openIssuesUrl(context: Context) {
-        Utils.openUri(context, AppConfig.APP_ISSUES_URL)
+    fun openTelegramUrl(context: Context) {
+        if (AppConfig.TELEGRAM_URL.isNotBlank()) Utils.openUri(context, AppConfig.TELEGRAM_URL)
     }
 
     /** PattNG: the Aether core's source, with its AGPL-3.0 notice, see AboutActivity. */
     fun openAetherCoreUrl(context: Context) {
         Utils.openUri(context, AppConfig.AETHER_URL)
-    }
-
-    fun openTelegramChannelUrl(context: Context) {
-        Utils.openUri(context, AppConfig.TG_CHANNEL_URL)
     }
 
     fun openPrivacyPolicyUrl(context: Context) {

@@ -14,6 +14,7 @@ import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.toSpeedString
+import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.helper.NotificationHelper
 import com.v2ray.ang.ui.mobile.main.MainActivity
 import com.v2ray.ang.util.LogUtil
@@ -63,7 +64,7 @@ object NotificationManager {
      * @param currentConfig The current profile configuration.
      */
     fun startSpeedNotification() {
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return
+        if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED, true)) return
         if (speedNotificationJob != null || CoreServiceManager.isRunning() == false) return
 
         var lastZeroSpeed = false
@@ -303,6 +304,12 @@ object NotificationManager {
                 directDownlink / sinceLastQueryInSeconds
             )
             updateNotification(text.toString(), proxyTotal, directTotal)
+        }
+        // PattNG: the main screen draws the proxy speed too, see SpeedHub.
+        getService()?.let { service ->
+            val up = (proxyUplink / sinceLastQueryInSeconds).toLong()
+            val down = (proxyDownlink / sinceLastQueryInSeconds).toLong()
+            MessageHelper.sendMsg2UI(service, SpeedHub.MSG_SPEED_UPDATE, "$up,$down")
         }
         lastQueryTime = queryTime
         return zeroSpeed

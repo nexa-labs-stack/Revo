@@ -14,61 +14,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object UpdateCheckerManager {
+    /** PattNG: asks the author's server (api.php, its "latest" part), no longer GitHub; [includePreRelease] is unused. */
+    /** PattNG: asks the author's server (the "latest" part of api.php); [includePreRelease] is unused. */
     suspend fun checkForUpdate(includePreRelease: Boolean = false): CheckUpdateResult = withContext(Dispatchers.IO) {
-        val url = if (includePreRelease) {
-            AppConfig.APP_API_URL
-        } else {
-            AppConfig.APP_API_URL.concatUrl("latest")
-        }
-
-        val proxyUsername = SettingsManager.getSocksUsername()
-        val proxyPassword = SettingsManager.getSocksPassword()
-
-        var response = HttpUtil.getUrlContent(
-            UrlContentRequest(
-                url = url,
-                timeout = 5000
-            )
-        )
-        if (response.isNullOrEmpty()) {
-            val httpPort = SettingsManager.getHttpPort()
-            response = HttpUtil.getUrlContent(
-                UrlContentRequest(
-                    url = url,
-                    timeout = 5000,
-                    httpPort = httpPort,
-                    proxyUsername = proxyUsername,
-                    proxyPassword = proxyPassword
-                )
-            )
-                ?: throw IllegalStateException("Failed to get response")
-        }
-
-        val latestRelease = if (includePreRelease) {
-            JsonUtil.fromJsonSafe(response, Array<GitHubRelease>::class.java)
-                ?.firstOrNull()
-                ?: throw IllegalStateException("No pre-release found")
-        } else {
-            JsonUtil.fromJsonSafe(response, GitHubRelease::class.java)
-        }
-        if (latestRelease == null) {
-            return@withContext CheckUpdateResult(hasUpdate = false)
-        }
-
-        val latestVersion = latestRelease.tagName.removePrefix("v")
-        LogUtil.i(
-            AppConfig.TAG,
-            "Found new version: $latestVersion (current: ${BuildConfig.VERSION_NAME})"
-        )
-
-        return@withContext if (compareVersions(latestVersion, BuildConfig.VERSION_NAME) > 0) {
-            val downloadUrl = getDownloadUrl(latestRelease, Build.SUPPORTED_ABIS[0])
+        val payload = ServerApi.fetch(
+            "api.php?action=sync&version=" + java.net.URLEncoder.encode(BuildConfig.VERSION_NAME, "UTF-8") +
+                "&code=" + BuildConfig.VERSION_CODE
+        ) ?: throw IllegalStateException("Failed to get response")
+        val latest = payload.optJSONObject("latest") ?: return@withContext CheckUpdateResult(hasUpdate = false)
+        val latestVersion = latest.optString("version").removePrefix("v")
+        LogUtil.i(AppConfig.TAG, "Server version: $latestVersion (current: ${BuildConfig.VERSION_NAME})")
+        return@withContext if (latestVersion.isNotBlank() && compareVersions(latestVersion, BuildConfig.VERSION_NAME) > 0) {
             CheckUpdateResult(
                 hasUpdate = true,
                 latestVersion = latestVersion,
-                releaseNotes = latestRelease.body,
-                downloadUrl = downloadUrl,
-                isPreRelease = latestRelease.prerelease
+                releaseNotes = latest.optString("notes"),
+                downloadUrl = latest.optString("download_url").ifBlank { null },
             )
         } else {
             CheckUpdateResult(hasUpdate = false)

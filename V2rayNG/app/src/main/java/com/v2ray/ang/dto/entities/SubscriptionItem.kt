@@ -17,5 +17,15 @@ data class SubscriptionItem(
     var overrideAddress: String? = null,
     var overridePort: Int? = null,
     var usageInfo: SubscriptionUsageInfo? = null,
+    /** PattNG: set on a subscription the author's server presets; the server's own id for it. */
+    var presetId: String? = null,
+    /** PattNG: a preset subscription whose profiles and link the user can neither edit nor share. */
+    var locked: Boolean = false,
+    /** PattNG: what the type chip of its profiles says in place of their own type, as the server names it. */
+    var typeTag: String? = null,
+    /** PattNG: a preset subscription the user may remove (its link in the subscription list). */
+    var deletable: Boolean = true,
+    /** PattNG: a preset subscription whose connection links (profiles) the user may remove one by one. */
+    var profilesDeletable: Boolean = true,
 )
 

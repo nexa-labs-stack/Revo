@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +34,9 @@ import com.v2ray.ang.AppConfig.VPN
 import com.v2ray.ang.R
 import com.v2ray.ang.enums.Language
 import com.v2ray.ang.handler.AppLocaleManager
+import com.v2ray.ang.handler.MainModeManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.AutoConnectManager
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvString
 import com.v2ray.ang.handler.SettingsChangeManager
@@ -131,7 +134,8 @@ fun SettingsScreen(
     var socksEnableUdp by rememberMmkvBool(AppConfig.PREF_SOCKS_ENABLE_UDP, AppConfig.DEFAULT_SOCKS_ENABLE_UDP)
     var proxySharing by rememberMmkvBool(AppConfig.PREF_PROXY_SHARING, false)
 
-    var speedEnabled by rememberMmkvBool(AppConfig.PREF_SPEED_ENABLED, false)
+    var speedEnabled by rememberMmkvBool(AppConfig.PREF_SPEED_ENABLED, true)
+    val dashboardMode by MainModeManager.dashboard.collectAsState()
     var confirmRemove by rememberMmkvBool(AppConfig.PREF_CONFIRM_REMOVE, false)
     var doubleColumnDisplay by rememberMmkvBool(AppConfig.PREF_DOUBLE_COLUMN_DISPLAY, false)
     var groupAllDisplay by rememberMmkvBool(AppConfig.PREF_GROUP_ALL_DISPLAY, false)
@@ -227,6 +231,36 @@ fun SettingsScreen(
                     summary = stringResource(R.string.summary_pref_speed_enabled),
                     checked = speedEnabled,
                     onCheckedChange = { speedEnabled = it }
+                )
+                SettingsSwitchItem(
+                    title = "داشبورد بعد از اتصال",
+                    summary = "بعد از اتصال، خودکار صفحه‌ی «وضعیت» (سرعت، پینگ و آی‌پی) باز می‌شود. خاموش باشد، صفحه‌ی کانفیگ‌ها بدون کارت اطلاعات می‌ماند و فقط با دکمه‌ی «وضعیت» در نوار پایین می‌توانید آن را ببینید.",
+                    checked = dashboardMode,
+                    onCheckedChange = { MainModeManager.setDashboard(it) }
+                )
+                var autoTest by rememberMmkvBool(MainModeManager.PREF_AUTO_TEST, true)
+                SettingsSwitchItem(
+                    title = "بررسی خودکار وضعیت بعد از اتصال",
+                    summary = "بعد از وصل شدن، خودش یک بار «بررسی وضعیت» را می‌زند تا پینگ و موقعیت (آی‌پی و کشور) نشان داده شود.",
+                    checked = autoTest,
+                    onCheckedChange = { autoTest = it }
+                )
+                var connectNewSub by rememberMmkvBool(AutoConnectManager.PREF_CONNECT_NEW_SUB, true)
+                SettingsSwitchItem(
+                    title = "اتصال به اشتراک تازه",
+                    summary = "وقتی لینک اشتراک تازه‌ای اضافه می‌کنید، خودش بروز می‌شود و به اولین کانفیگ آن وصل می‌شود. اگر این گزینه خاموش باشد، فقط وقتی اولین اشتراک یا کانفیگ شماست خودکار وصل می‌شود.",
+                    checked = connectNewSub,
+                    onCheckedChange = { connectNewSub = it }
+                )
+                var dailyUpdate by rememberMmkvBool(com.v2ray.ang.handler.SubscriptionUpdater.PREF_DAILY_UPDATE, true)
+                SettingsSwitchItem(
+                    title = "بروزرسانی روزانه‌ی اشتراک‌ها",
+                    summary = "هر اشتراک دست‌کم روزی یک بار خودکار بروز می‌شود (اگر برنامه بسته باشد، با باز کردن آن). اشتراکی که بازه‌ی کوتاه‌تری دارد، همان را نگه می‌دارد.",
+                    checked = dailyUpdate,
+                    onCheckedChange = {
+                        dailyUpdate = it
+                        com.v2ray.ang.handler.SubscriptionUpdater.sync(forceReschedule = true)
+                    }
                 )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_confirm_remove),
@@ -664,10 +698,6 @@ fun SettingsScreen(
                     values = modeValues,
                     selectedValue = mode,
                     onSelected = { mode = it }
-                )
-                SettingsMenuItem(
-                    title = stringResource(R.string.title_mode_help),
-                    onClick = onModeHelpClicked
                 )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_root_mode_enabled),

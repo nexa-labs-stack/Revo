@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,9 +28,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,6 +84,8 @@ internal data class ServerRowUiModel(
     val typeDescription: String,
     val testDelayMillis: Long,
     val subscriptionBadge: String,
+    val locked: Boolean = false,
+    val canRemove: Boolean = true,
 )
 
 internal data class ServerGroupUiState(
@@ -107,6 +112,9 @@ internal fun buildServerRowUiModel(
     server: ServersCache,
     subscriptionRemarks: String,
     aetherProtocolLabel: (AetherProtocol) -> String = AetherProtocol::name,
+    typeTag: String? = null,
+    locked: Boolean = false,
+    canRemove: Boolean = true,
 ): ServerRowUiModel {
     val profile = server.profile
     return ServerRowUiModel(
@@ -115,9 +123,11 @@ internal fun buildServerRowUiModel(
         remarks = profile.remarks,
         statistics = profile.description.nullIfBlank()
             ?: AngConfigManager.generateDescription(profile),
-        typeDescription = serverProtocolDescription(profile, aetherProtocolLabel),
+        typeDescription = typeTag?.takeIf { it.isNotBlank() } ?: serverProtocolDescription(profile, aetherProtocolLabel),
         testDelayMillis = server.testDelayMillis,
         subscriptionBadge = subscriptionRemarks.firstOrNull()?.toString().orEmpty(),
+        locked = locked,
+        canRemove = canRemove,
     )
 }
 
@@ -198,19 +208,28 @@ fun GroupPagerPage(
         )
     }
 
-    ServerListPage(
-        rows = groupState.rows,
-        selectedGuid = selectedGuid,
-        locateTarget = groupLocateTarget,
-        canReorder = canReorder,
-        doubleColumnDisplay = doubleColumnDisplay,
-        actions = actions,
-        onLocateHandled = { groupLocateTarget?.let { mainViewModel.onAction(MainAction.LocateHandled(it)) } },
-        onMoveServer = { from, to ->
-            mainViewModel.onAction(MainAction.MoveServer(groupId, from, to))
-        },
-        contentPadding = contentPadding
-    )
+    Column(Modifier.fillMaxSize()) {
+        SubscriptionInfoCard(
+            groupId = groupId,
+            refreshKey = groupState,
+            onRefresh = { mainViewModel.onAction(MainAction.UpdateSubscription(it)) }
+        )
+        Box(Modifier.weight(1f)) {
+            ServerListPage(
+                rows = groupState.rows,
+                selectedGuid = selectedGuid,
+                locateTarget = groupLocateTarget,
+                canReorder = canReorder,
+                doubleColumnDisplay = doubleColumnDisplay,
+                actions = actions,
+                onLocateHandled = { groupLocateTarget?.let { mainViewModel.onAction(MainAction.LocateHandled(it)) } },
+                onMoveServer = { from, to ->
+                    mainViewModel.onAction(MainAction.MoveServer(groupId, from, to))
+                },
+                contentPadding = contentPadding
+            )
+        }
+    }
 }
 
 private class ServerRowActions(
@@ -316,7 +335,6 @@ private fun ServerListPage(
                                     actions = actions
                                 )
                             }
-                            ItemDivider()
                         }
                     }
                 } else {
@@ -325,7 +343,6 @@ private fun ServerListPage(
                         isSelected = row.guid == selectedGuid,
                         actions = actions
                     )
-                    ItemDivider()
                 }
             }
         }
@@ -394,7 +411,6 @@ private fun ServerItemColumn(
             doubleColumnDisplay = doubleColumnDisplay,
             actions = actions
         )
-        ItemDivider()
     }
 }
 
@@ -415,6 +431,19 @@ private fun ServerListItem(
     } else {
         null
     }
+    // PattNG: every server is a rounded card; the selected one is tinted and has a purple border.
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        else MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            if (isSelected) 1.5.dp else 1.dp,
+            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -426,33 +455,23 @@ private fun ServerListItem(
             }
             .clickable { actions.select(row.guid) }
     ) {
-        Box(
-            Modifier
-                .width(10.dp)
-                .fillMaxHeight()
-        ) {
-            if (isSelected) {
-                Row {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        Modifier
-                            .width(4.dp)
-                            .fillMaxHeight()
-                            .padding(vertical = 10.dp)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                }
-            }
-        }
-
         Column(
             Modifier
                 .weight(1f)
-                .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 12.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(row.remarks, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Paragraph), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (doubleColumnDisplay) {
+                if (row.locked) {
+                    // A preset the server locked: nothing to edit or share, only to remove.
+                    if (row.canRemove) IconButton(onClick = { actions.remove(row.guid, row.remarks) }, Modifier.size(36.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_delete_24dp),
+                            stringResource(R.string.acc_delete),
+                            Modifier.size(24.dp)
+                        )
+                    }
+                } else if (doubleColumnDisplay) {
                     IconButton(onClick = { actions.more(row.guid, row.profile) }, Modifier.size(36.dp)) {
                         Icon(
                             painterResource(R.drawable.ic_more_vert_24dp),
@@ -509,22 +528,45 @@ private fun ServerListItem(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     row.typeDescription,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
                     style = MaterialTheme.typography.bodySmall,
-                    color = colorConfigType,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    testResult,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (row.testDelayMillis < 0L) colorPingRed else colorPing,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (testResult.isNotEmpty()) {
+                    val pingColor = if (row.testDelayMillis < 0L) colorPingRed else colorPing
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(pingColor.copy(alpha = 0.16f))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(pingColor)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            testResult,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = pingColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
+    }
     }
 }
 

@@ -6,6 +6,7 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.fmt.CustomFmt
 import com.v2ray.ang.fmt.CustomOutboundFmt
+import com.v2ray.ang.handler.ImportPolicy
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.ProfileStorageException
 import com.v2ray.ang.handler.SettingsManager
@@ -112,13 +113,17 @@ class ProfileEditorRepository : ProfileEditorSource {
         withContext(Dispatchers.IO) {
             val config = MmkvManager.decodeServerConfig(guid) ?: ProfileItem.create(type)
             edit(config)
+            if (!ImportPolicy.allowsConfigHost(config.server)) { ImportPolicy.notifyBlocked(); return@withContext null }
             storedAs(guid) {
                 if (raw == null) MmkvManager.encodeServerConfig(guid, config) else MmkvManager.encodeServerConfigWithRaw(guid, config, raw)
             }
         }
 
     override suspend fun storeProfile(guid: String, profile: ProfileItem): String? =
-        withContext(Dispatchers.IO) { storedAs(guid) { MmkvManager.encodeServerConfig(guid, profile) } }
+        withContext(Dispatchers.IO) {
+            if (!ImportPolicy.allowsConfigHost(profile.server)) { ImportPolicy.notifyBlocked(); return@withContext null }
+            storedAs(guid) { MmkvManager.encodeServerConfig(guid, profile) }
+        }
 
     override suspend fun parseCustomConfig(guid: String, content: String): Result<ProfileItem> =
         withContext(Dispatchers.Default) {

@@ -191,12 +191,14 @@ object AngConfigManager {
      */
     fun importBatchConfig(server: String?, subid: String, append: Boolean): Pair<Int, Int> {
         return try {
-            var count = parseBatchConfig(Utils.decode(server), subid, append)
+            ImportPolicy.resetBlocked()
+            var count = parseBatchConfig(Utils.decode(server), subid, append, userImport = true)
             if (count <= 0) {
-                count = parseBatchConfig(server, subid, append)
+                count = parseBatchConfig(server, subid, append, userImport = true)
             }
             if (count <= 0) {
-                count = parseCustomConfigServer(server, subid, append)
+                // A custom configuration cannot be checked against the allowed addresses
+                count = if (ImportPolicy.enabled) 0 else parseCustomConfigServer(server, subid, append)
             }
 
             var countSub = parseBatchSubscription(server)
@@ -205,7 +207,9 @@ object AngConfigManager {
             }
             if (countSub > 0) {
                 updateConfigViaSubAll()
+                AutoConnectManager.completePending()
             }
+            if (count <= 0 && countSub <= 0 && ImportPolicy.wasBlocked()) ImportPolicy.notifyBlocked()
 
             count to countSub
         } catch (e: ProfileStorageException) {
@@ -231,7 +235,7 @@ object AngConfigManager {
                 .distinct()
                 .forEach { str ->
                     if (Utils.isValidSubUrl(str)) {
-                        count += importUrlAsSubscription(str)
+                        if (ImportPolicy.allowsSubUrl(str)) count += importUrlAsSubscription(str) else ImportPolicy.markBlocked()
                     }
                 }
             return count
@@ -249,7 +253,7 @@ object AngConfigManager {
      * @param append Whether to append the configurations.
      * @return The number of configurations parsed.
      */
-    private fun parseBatchConfig(servers: String?, subid: String, append: Boolean): Int {
+    private fun parseBatchConfig(servers: String?, subid: String, append: Boolean, userImport: Boolean = false): Int {
         try {
             if (servers == null) {
                 return 0
@@ -275,7 +279,12 @@ object AngConfigManager {
                 }
 
             val v2raynConfigs = V2rayNFmt.parse(v2raynLines, subid)
-            val allConfigs = v2raynConfigs + configs
+            var allConfigs = v2raynConfigs + configs
+            if (userImport && ImportPolicy.enabled) {
+                val allowed = allConfigs.filter { ImportPolicy.allowsConfigHost(it.server) }
+                if (allowed.size < allConfigs.size) ImportPolicy.markBlocked()
+                allConfigs = allowed
+            }
             // PattNG: WebSocket and HTTPUpgrade connect only with alpn http/1.1 or none, which shared links often lack
             allConfigs.forEach(TlsSettingsCheck::fixImportedAlpn)
 
@@ -671,7 +680,10 @@ object AngConfigManager {
         subItem.remarks = uri.fragment ?: "import sub"
         subItem.url = url
         // PattNG: stored and listed in one hold of the profile index lock, checked; a refusal is logged there.
-        return if (MmkvManager.tryEncodeSubscription("", subItem) != null) 1 else 0
+        val wasFirst = AutoConnectManager.noteAdding()
+        val stored = MmkvManager.tryEncodeSubscription("", subItem) ?: return 0
+        AutoConnectManager.notePending(stored, wasFirst)
+        return 1
     }
 
     /** Generates a description for the profile.

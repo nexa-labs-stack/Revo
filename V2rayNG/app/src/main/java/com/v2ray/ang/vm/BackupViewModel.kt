@@ -217,6 +217,11 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
         if (count <= 0) {
             return Pair(false, "")
         }
+        // PattNG: the author's locked subscriptions are not part of a backup.
+        if (!com.v2ray.ang.handler.PresetSubscriptionManager.stripLockedFromBackup(backupDir)) {
+            java.io.File(backupDir).deleteRecursively()
+            return Pair(false, "")
+        }
 
         return if (ZipUtil.zipFromFolder(backupDir, outputZipFilePath)) {
             Pair(true, outputZipFilePath)

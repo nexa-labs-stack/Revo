@@ -368,6 +368,7 @@ class MainViewModel(
             MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
             MainAction.SortByTestResults -> sortByTestResultsAsync()
             MainAction.UpdateSubscriptions -> updateSubscriptionsOnly(uiState.value.selectedGroupId.ifEmpty { null })
+            is MainAction.UpdateSubscription -> updateSubscriptionsOnly(action.subId)
             MainAction.ExportAll -> exportAllAsync()
             is MainAction.SelectGroup -> subscriptionIdChanged(action.groupId)
             is MainAction.SelectServer -> updateSelectedGuid(action.guid)
@@ -403,8 +404,7 @@ class MainViewModel(
             MainAction.RestartService,
             MainAction.LocateSelectedServer,
             is MainAction.EditServer,
-            is MainAction.CopyDonationAddress,
-            MainAction.OpenAuthorTelegram -> {
+            is MainAction.CopyDonationAddress -> {
                 // Handled by Activity via its onAction lambda
             }
         }
@@ -534,6 +534,11 @@ class MainViewModel(
     }
 
     private fun buildServerRows(groupId: String, servers: List<ServersCache>): List<ServerRowUiModel> {
+        val subscriptionItems = servers.asSequence()
+            .map { it.profile.subscriptionId }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .associateWith { decodeSubscription(it) }
         val subscriptionRemarks = if (groupId.isEmpty()) {
             servers.asSequence()
                 .map { it.profile.subscriptionId }
@@ -550,6 +555,9 @@ class MainViewModel(
                 server = server,
                 subscriptionRemarks = subscriptionRemarks[server.profile.subscriptionId].orEmpty(),
                 aetherProtocolLabel = aetherProtocolLabel,
+                typeTag = subscriptionItems[server.profile.subscriptionId]?.typeTag,
+                locked = subscriptionItems[server.profile.subscriptionId]?.locked == true,
+                canRemove = subscriptionItems[server.profile.subscriptionId]?.profilesDeletable != false,
             )
         }
     }
@@ -713,7 +721,10 @@ class MainViewModel(
                     } else {
                         currentServers().map { it.guid }
                     }
-                    val ret = shareNonCustomConfigsToClipboard(list)
+                    val ret = shareNonCustomConfigsToClipboard(list.filterNot { guid ->
+                        com.v2ray.ang.handler.MmkvManager.decodeServerConfig(guid)?.subscriptionId
+                            ?.let { com.v2ray.ang.handler.PresetSubscriptionManager.isLocked(it) } == true
+                    })
                     if (ret > 0) {
                         toast(getString(R.string.title_export_config_count, ret))
                     } else {
@@ -735,7 +746,11 @@ class MainViewModel(
                 try {
                     val count =
                         if (uiState.value.selectedGroupId.isEmpty() && uiState.value.searchQuery.isEmpty()) {
-                            removeAllServer()
+                            if (com.v2ray.ang.handler.MmkvManager.decodeSubscriptions().any { !it.subscription.profilesDeletable }) {
+                                getServerGuidList("").count { removeServer(it) }
+                            } else {
+                                removeAllServer()
+                            }
                         } else {
                             // PattNG: what the storage removed, a profile it refused to remove staying.
                             currentServers().count { removeServer(it.guid) }
@@ -1170,8 +1185,12 @@ class MainViewModel(
         dataSource.getSubscriptionItem(id)
 
     /** PattNG: false when the storage refused it, which leaves the profile as it was. */
-    private fun removeServer(guid: String): Boolean =
-        dataSource.removeServer(guid)
+    private fun removeServer(guid: String): Boolean {
+        // PattNG: a profile of a preset subscription whose server keeps its profiles is not removed.
+        val sub = com.v2ray.ang.handler.MmkvManager.decodeServerConfig(guid)?.subscriptionId.orEmpty()
+        if (!com.v2ray.ang.handler.PresetSubscriptionManager.profilesRemovable(sub)) return false
+        return dataSource.removeServer(guid)
+    }
 
     private fun removeAllServer(): Int =
         dataSource.removeAllServer()

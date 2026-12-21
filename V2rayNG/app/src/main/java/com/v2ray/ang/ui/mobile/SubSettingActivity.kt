@@ -126,6 +126,7 @@ class SubSettingActivity : BaseComponentActivity() {
     }
 
     private fun removeSub(subId: String) {
+        if (!com.v2ray.ang.handler.PresetSubscriptionManager.subscriptionRemovable(subId)) return
         viewModel.remove(subId)
     }
 }
@@ -260,7 +261,7 @@ fun SubSettingScreen(
                                                     contentDescription = stringResource(R.string.title_sub_update)
                                                 )
                                             }
-                                            IconButton(onClick = {
+                                            if (!subCache.subscription.locked) IconButton(onClick = {
                                                 shareTarget = Pair(subCache.guid, subCache.subscription.url)
                                             }) {
                                                 Icon(
@@ -269,13 +270,13 @@ fun SubSettingScreen(
                                                 )
                                             }
                                         }
-                                        IconButton(onClick = { onEditSub(subCache.guid) }) {
+                                        if (!subCache.subscription.locked) IconButton(onClick = { onEditSub(subCache.guid) }) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_edit_24dp),
                                                 contentDescription = stringResource(R.string.acc_edit)
                                             )
                                         }
-                                        IconButton(onClick = {
+                                        if (subCache.subscription.deletable) IconButton(onClick = {
                                             if (confirmRemove) removeTarget = SubscriptionDeleteTarget(subCache.guid, subCache.subscription.remarks)
                                             else onRemoveSub(subCache.guid)
                                         }) {

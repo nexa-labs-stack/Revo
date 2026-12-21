@@ -20,6 +20,7 @@ import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.handler.SpeedHub
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.ui.mobile.main.MainServiceEvent
@@ -77,6 +78,12 @@ class MainRepository(
                 AppConfig.MSG_MEASURE_CONFIG_CANCEL -> MainServiceEvent.MeasureConfigCancelled(requestId)
                 AppConfig.MSG_SERVERS_CHANGED -> MainServiceEvent.ServersChanged
                 AppConfig.MSG_SUB_UPDATE_FINISH -> MainServiceEvent.SubUpdateFinish
+
+                // PattNG: a speed reading goes to the speed panel, not to the view model.
+                SpeedHub.MSG_SPEED_UPDATE -> {
+                    SpeedHub.push(safeIntent.getStringExtra("content"))
+                    null
+                }
 
                 else -> null
             }

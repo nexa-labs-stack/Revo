@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,13 +36,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
+import com.v2ray.ang.dto.ConnectionTestResult
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.toastError
+import com.v2ray.ang.handler.MainModeManager
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.SpeedHub
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.ui.mobile.main.MainStatus
 import com.v2ray.ang.vm.MainViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -72,6 +79,49 @@ fun MainScreen(
             onAction(MainAction.MoveRefusalShown(moveRefusal))
         }
     }
+
+    // PattNG: the speed panel above the list. The last delay and IP are kept here, because the status they come in
+    // is replaced by the next one; they are dropped, with the speed readings, when the core stops.
+    val speedSamples by SpeedHub.samples.collectAsStateWithLifecycle()
+    var lastTestResult by remember { mutableStateOf<ConnectionTestResult?>(null) }
+    val currentStatus = uiState.status
+    LaunchedEffect(currentStatus) {
+        if (currentStatus is MainStatus.ConnectionTest) lastTestResult = currentStatus.result
+    }
+    LaunchedEffect(isRunning) {
+        if (!isRunning) {
+            lastTestResult = null
+            SpeedHub.clear()
+        }
+    }
+
+    // PattNG: the bar's right button opens the status page (the dashboard), the left one the list, and Back leaves the
+    // page for the list. With the dashboard switch on, connecting opens the page too; it does so on the moment of
+    // connecting only, so turning the screen does not open it again.
+    val dashboardMode by MainModeManager.dashboard.collectAsStateWithLifecycle()
+    var showDashboard by rememberSaveable { mutableStateOf(false) }
+    var wasRunning by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isRunning) {
+        if (isRunning && !wasRunning && MainModeManager.dashboard.value) showDashboard = true
+        wasRunning = isRunning
+    }
+    // Revo: on connecting, the connection test runs once by itself (after the tunnel settled), so the ping and the
+    // location are there without a tap. Off with the setting "auto test".
+    var testedOnConnect by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isRunning) {
+        if (!isRunning) {
+            testedOnConnect = false
+            return@LaunchedEffect
+        }
+        if (testedOnConnect) return@LaunchedEffect
+        testedOnConnect = true
+        if (!MmkvManager.decodeSettingsBool(MainModeManager.PREF_AUTO_TEST, true)) return@LaunchedEffect
+        delay(1500)
+        onAction(MainAction.TestCurrentServer)
+    }
+    val onDashboardPage = showDashboard
+    BackHandler(enabled = onDashboardPage) { showDashboard = false }
+    val selectedProfile = remember(selectedGuid) { selectedGuid?.let { MmkvManager.decodeServerConfig(it) } }
 
     val isDarkTheme = LocalDarkTheme.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -140,8 +190,7 @@ fun MainScreen(
         onConfirmRemove = { guid -> showRemoveConfirm = null; onAction(MainAction.RemoveServer(guid)) },
         showDonate = showDonate,
         onDismissDonate = { showDonate = false },
-        onCopyDonationAddress = { address -> onAction(MainAction.CopyDonationAddress(address)) },
-        onOpenAuthorTelegram = { onAction(MainAction.OpenAuthorTelegram) }
+        onCopyDonationAddress = { address -> onAction(MainAction.CopyDonationAddress(address)) }
     )
 
     if (shareTarget != null) {
@@ -169,11 +218,13 @@ fun MainScreen(
         )
     }
 
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             MainDrawerContent(
                 drawerState = drawerState,
+                onClose = { scope.launch { drawerState.close() } },
                 onNavigate = { route ->
                     scope.launch { drawerState.close() }
                     onNavigate(route)
@@ -231,6 +282,25 @@ fun MainScreen(
                                 end = innerPadding.calculateEndPadding(layoutDirection)
                             )
                     ) {
+                        ForcedUpdateGate(lock = false)
+                        ServerMessagesCard()
+                        if (onDashboardPage) {
+                            MainDashboard(
+                                serverName = selectedProfile?.remarks.orEmpty(),
+                                serverType = selectedProfile?.let { serverProtocolDescription(it) }.orEmpty(),
+                                statusText = displayText,
+                                isRunning = isRunning,
+                                samples = speedSamples,
+                                testResult = lastTestResult,
+                                isTesting = uiState.isTesting,
+                                onTestClick = { onAction(MainAction.TestCurrentServer) },
+                                onShowList = { showDashboard = false },
+                                bottomPadding = bottomBarHeight,
+                                usage = selectedProfile?.subscriptionId?.takeIf { it.isNotEmpty() }
+                                    ?.let { MmkvManager.decodeSubscription(it)?.usageInfo }
+                            )
+                            return@Column
+                        }
                         if (groups.size > 1) {
                             GroupTabBar(
                                 groups = groups,
@@ -266,10 +336,14 @@ fun MainScreen(
                                 onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
                                 onEditServer = { guid, profile -> onAction(MainAction.EditServer(guid, profile)) },
                                 onShareServer = { guid, profile ->
-                                    shareTarget = Triple(guid, profile, false)
+                                    if (!com.v2ray.ang.handler.PresetSubscriptionManager.isLocked(profile.subscriptionId)) {
+                                        shareTarget = Triple(guid, profile, false)
+                                    }
                                 },
                                 onMoreServer = { guid, profile ->
-                                    shareTarget = Triple(guid, profile, true)
+                                    if (!com.v2ray.ang.handler.PresetSubscriptionManager.isLocked(profile.subscriptionId)) {
+                                        shareTarget = Triple(guid, profile, true)
+                                    }
                                 },
                                 onRemoveServer = removeServer,
                                 contentPadding = PaddingValues(
@@ -283,15 +357,27 @@ fun MainScreen(
                     }
                 }
                 MainBottomBar(
-                    displayText = displayText,
                     isRunning = isRunning,
                     isDarkTheme = isDarkTheme,
+                    showDashboard = showDashboard,
                     onAction = onAction,
+                    onShowDashboard = { showDashboard = true },
+                    onShowList = { showDashboard = false },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .onSizeChanged { bottomBarHeightPx = it.height }
                 )
             }
         }
+    }
+    ForcedUpdateGate(lock = true)
+    AccessGate(onUnlocked = { onAction(MainAction.RefreshGroups) })
+    // The author's preset subscriptions, brought up to date each time the screen opens.
+    LaunchedEffect(Unit) {
+        val changed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try { com.v2ray.ang.handler.PresetSubscriptionManager.sync() } catch (e: Exception) { false }
+        }
+        if (changed) onAction(MainAction.RefreshGroups)
+    }
     }
 }

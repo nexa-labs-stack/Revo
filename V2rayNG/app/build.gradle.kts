@@ -20,11 +20,11 @@ android {
     ndkVersion = providers.gradleProperty("NDK_VERSION").getOrElse("30.0.16248370")
 
     defaultConfig {
-        applicationId = "com.patterniha.pattng"
+        applicationId = "io.github.nexalabsstack.revo"
         minSdk = 29
         targetSdk = 37
-        versionCode = 766
-        versionName = providers.gradleProperty("pattngVersion").orNull?.takeIf { it.isNotBlank() } ?: "2.4.6"
+        versionCode = 767
+        versionName = providers.gradleProperty("pattngVersion").orNull?.takeIf { it.isNotBlank() } ?: "1.0.0"
 
         val abiFilterList = providers.gradleProperty("ABI_FILTERS").orNull?.split(';')
         splits {
@@ -149,7 +149,7 @@ androidComponents {
                 // PattNG: GitHub lists a release's files by name, and a version starts with a digit, which sorts
                 // before "fdroid": the F-Droid files come after the others. The app's update check finds its file
                 // by "fdroid" and the ABI anywhere in the name, see UpdateCheckerManager.getDownloadUrl.
-                if (isFdroid) "PattNG_fdroid_${versionName}_${abi}.apk" else "PattNG_${versionName}_${abi}.apk"
+                if (isFdroid) "Revo_fdroid_${versionName}_${abi}.apk" else "Revo_${versionName}_${abi}.apk"
             })
 
             val abiVersionCode = abiVersionCodes[abi] ?: return@forEach

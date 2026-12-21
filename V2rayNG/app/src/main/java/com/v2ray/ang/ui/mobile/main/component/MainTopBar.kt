@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
@@ -70,12 +71,13 @@ fun MainTopBar(
             }
         },
         actions = {
+            // PattNG: the Donate and the search buttons are not shown (the code behind them stays: set SHOW_DONATE /
+            // SHOW_SEARCH_BUTTON of AppConfig to bring them back).
             if (!showSearch) {
-                // PattNG: Donate stands between the title and the search button.
-                IconButton(onClick = onDonateClick) {
+                if (AppConfig.SHOW_DONATE) IconButton(onClick = onDonateClick) {
                     Icon(painterResource(R.drawable.ic_donate_24dp), contentDescription = stringResource(R.string.title_donate))
                 }
-                IconButton(onClick = { onSearchToggle(true) }) {
+                if (AppConfig.SHOW_SEARCH_BUTTON) IconButton(onClick = { onSearchToggle(true) }) {
                     Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = stringResource(R.string.acc_search))
                 }
             }

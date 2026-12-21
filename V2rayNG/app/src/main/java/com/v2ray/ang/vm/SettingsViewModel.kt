@@ -58,8 +58,8 @@ class SettingsViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
+    /** PattNG: the help page was the previous author's wiki; there is none now. */
     fun openModeHelp(context: Context) {
-        Utils.openUri(context, AppConfig.APP_WIKI_MODE)
     }
 
     private fun reportSystemVpnSettingsFailure(error: RuntimeException) {

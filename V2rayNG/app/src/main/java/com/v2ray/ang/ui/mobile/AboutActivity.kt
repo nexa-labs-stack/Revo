@@ -28,6 +28,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.TranslatorsActivity
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
@@ -64,7 +65,6 @@ fun AboutScreen(
     onTranslatorsClick: () -> Unit
 ) {
     val context = LocalContext.current
-    var showOssDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -81,71 +81,27 @@ fun AboutScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
         ) {
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.ic_source_code_24dp),
-                title = stringResource(R.string.title_source_code),
-                onClick = { viewModel.openSourceCodeUrl(context) }
-            )
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.license_24px),
-                title = stringResource(R.string.title_oss_license),
-                onClick = { showOssDialog = true }
-            )
-            // The Aether binary is not a Gradle dependency, so the generated license report
-            // cannot list it; its AGPL-3.0 notice and source link live here instead.
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.license_24px),
-                title = stringResource(R.string.title_aether_core),
-                subtitle = stringResource(R.string.summary_aether_core),
-                onClick = { viewModel.openAetherCoreUrl(context) }
-            )
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.ic_translate_24dp),
-                title = stringResource(R.string.title_translators),
-                onClick = onTranslatorsClick
-            )
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.ic_feedback_24dp),
-                title = stringResource(R.string.title_pref_feedback),
-                onClick = { viewModel.openIssuesUrl(context) }
-            )
-            // PattNG: the Telegram channel is in the main drawer, in the place of upstream's Promotion.
-            SettingsMenuItem(
-                icon = painterResource(R.drawable.ic_privacy_24dp),
-                title = stringResource(R.string.title_privacy_policy),
-                onClick = { viewModel.openPrivacyPolicyUrl(context) }
-            )
+            // Revo: our own links only; the sources used and their licenses are credited in the repository.
+            if (AppConfig.SOURCE_CODE_URL.isNotBlank()) {
+                SettingsMenuItem(
+                    icon = painterResource(R.drawable.ic_github_24dp),
+                    title = "GitHub",
+                    subtitle = stringResource(R.string.title_source_code),
+                    onClick = { viewModel.openSourceCodeUrl(context) }
+                )
+            }
+            if (AppConfig.TELEGRAM_URL.isNotBlank()) {
+                SettingsMenuItem(
+                    icon = painterResource(R.drawable.ic_telegram_24dp),
+                    title = "تلگرام",
+                    onClick = { viewModel.openTelegramUrl(context) }
+                )
+            }
             VersionInfoBlock(
                 versionText = viewModel.versionText,
                 appIdText = viewModel.appIdText
             )
             NavigationBarsSpacer()
         }
-    }
-
-    if (showOssDialog) {
-        AlertDialog(
-            onDismissRequest = { showOssDialog = false },
-            title = { Text(stringResource(R.string.title_oss_license)) },
-            text = {
-                AndroidView(
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            loadUrl("file:///android_asset/open_source_licenses.html")
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 300.dp)
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showOssDialog = false }) {
-                    Text(stringResource(R.string.action_ok))
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.padding(bottom = 60.dp)
-        )
     }
 }

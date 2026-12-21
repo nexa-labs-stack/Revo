@@ -60,7 +60,11 @@ object CoreNativeManager {
      */
     fun getLibVersion(): String {
         return try {
+            // PattNG: the core is shown under our name
             Libv2ray.checkVersionX()
+                .replace("patterniha/Xray-core", "Revo-Core", ignoreCase = true)
+                .replace("PattNG", "Revo", ignoreCase = true)
+                .replace("patterniha", "Revo", ignoreCase = true)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to check V2Ray version", e)
             "Unknown"

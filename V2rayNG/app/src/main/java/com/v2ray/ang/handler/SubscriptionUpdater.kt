@@ -19,6 +19,51 @@ import java.util.concurrent.TimeUnit
 
 object SubscriptionUpdater {
 
+    /** Revo: every subscription is updated at least once a day (default on), also one without "auto update". */
+    const val PREF_DAILY_UPDATE = "pref_patt_daily_sub_update"
+    private const val DAY_MINUTES = 1440L
+    private const val DAY_MILLIS = DAY_MINUTES * 60_000L
+    private const val CATCH_UP_GAP_MILLIS = 30 * 60_000L
+    @Volatile private var lastCatchUp = 0L
+
+    fun dailyEnabled(): Boolean = MmkvManager.decodeSettingsBool(PREF_DAILY_UPDATE, true)
+
+    /** Minutes between two updates of [sub]; null when it is not updated in the background. */
+    private fun intervalFor(sub: com.v2ray.ang.dto.entities.SubscriptionItem): Long? {
+        val daily = dailyEnabled()
+        return when {
+            sub.autoUpdate -> {
+                val own = maxOf(AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES, sub.updateInterval)
+                if (daily) minOf(own, DAY_MINUTES) else own
+            }
+            daily -> DAY_MINUTES
+            else -> null
+        }
+    }
+
+    /**
+     * Revo: when the app opens, the subscriptions not updated for a day (the background work can be held back for
+     * long by the system) are updated at once. At most every half hour.
+     */
+    fun catchUpStale(context: Context = AngApplication.application) {
+        if (!dailyEnabled()) return
+        val now = System.currentTimeMillis()
+        if (now - lastCatchUp < CATCH_UP_GAP_MILLIS) return
+        lastCatchUp = now
+        val stale = MmkvManager.decodeSubscriptions()
+            .filter {
+                val sub = it.subscription
+                sub.url.isNotEmpty() && sub.enabled && (sub.lastUpdated <= 0L || now - sub.lastUpdated >= DAY_MILLIS)
+            }
+            .map { it.guid }
+        if (stale.isEmpty()) return
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: catching up ${stale.size} stale subscriptions")
+        MessageHelper.sendMsg2SubscriptionService(
+            context,
+            SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, true, stale)
+        )
+    }
+
     // -------------------------------------------------------------------------
     // Public API — the only methods external callers should ever use
     // -------------------------------------------------------------------------
@@ -43,7 +88,7 @@ object SubscriptionUpdater {
             }
 
         MmkvManager.decodeSubscriptions()
-            .filter { it.subscription.autoUpdate && it.subscription.url.isNotEmpty() }
+            .filter { it.subscription.url.isNotEmpty() }
             .forEach { sub ->
                 scheduleOne(
                     context = context,
@@ -106,7 +151,8 @@ object SubscriptionUpdater {
     ) {
         val subItem = MmkvManager.decodeSubscription(subId) ?: return
         val rw = RemoteWorkManager.getInstance(context)
-        if (!subItem.autoUpdate) {
+        val intervalMinutes = intervalFor(subItem)
+        if (intervalMinutes == null) {
             cancelOne(context, subId)
             LogUtil.d(AppConfig.TAG, "SubscriptionUpdater: cancelled task for ${subItem.remarks}")
             return
@@ -116,11 +162,6 @@ object SubscriptionUpdater {
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: url isEmpty for ${subItem.remarks}, skip")
             return
         }
-
-        val intervalMinutes = maxOf(
-            AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES,
-            subItem.updateInterval
-        )
 
         // Base initial delay on the last successful update time persisted in subscription.
         val lastUpdated = subItem.lastUpdated

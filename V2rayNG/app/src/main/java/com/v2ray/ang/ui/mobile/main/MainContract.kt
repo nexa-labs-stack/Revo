@@ -60,6 +60,9 @@ sealed interface MainAction {
     data object RemoveInvalidServers : MainAction
     data object SortByTestResults : MainAction
     data object UpdateSubscriptions : MainAction
+
+    /** Revo: the refresh button of the card of one subscription. */
+    data class UpdateSubscription(val subId: String) : MainAction
     data object ExportAll : MainAction
 
     data object ImportQRcode : MainAction
@@ -85,8 +88,6 @@ sealed interface MainAction {
 
     /** PattNG: the Donate dialog's copy button of [address], one of AppConfig.DONATION_WALLETS. */
     data class CopyDonationAddress(val address: String) : MainAction
-    /** PattNG: the Donate dialog's link of the author's ID, AppConfig.AUTHOR_TELEGRAM_URL. */
-    data object OpenAuthorTelegram : MainAction
 
     data class ImportBatchConfig(val configText: String) : MainAction
 

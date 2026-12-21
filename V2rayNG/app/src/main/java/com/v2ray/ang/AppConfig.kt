@@ -159,26 +159,39 @@ object AppConfig {
     const val GITHUB_RAW_URL = "https://raw.githubusercontent.com"
     const val GITHUB_DOWNLOAD_URL = "$GITHUB_URL/%s/releases/latest/download"
     const val ANDROID_PACKAGE_NAME_LIST_URL = "$GITHUB_RAW_URL/2dust/androidpackagenamelist/master/proxy.txt"
-    const val APP_URL = "$GITHUB_URL/patterniha/PattNG"
-    const val APP_API_URL = "https://api.github.com/repos/patterniha/PattNG/releases"
-    const val APP_ISSUES_URL = "$APP_URL/issues"
+    /**
+     * The author's own server: api.php (forced update, messages, settings) and subs.php (preset subscriptions) sit under
+     * each of these. They are tried in this order; add a second address so a blocked domain does not cut the app off.
+     * The server can also hand out more of them (signed), see ServerApi.
+     */
+    val SERVER_BASES: List<String> = emptyList()
+
+    /**
+     * The public key (base64 of the X.509 DER, ECDSA P-256) that the server's answers are signed with. Empty = answers
+     * are not checked. See the server folder's README for how to make the pair.
+     */
+    const val SERVER_PUBLIC_KEY = ""
+    /**
+     * A shared secret: every request to the server carries an HMAC made with it, and the server answers nothing else
+     * (a browser or curl gets a 404). Same text as private/app_secret.txt on the server; empty = no check.
+     * It is in the APK, so it keeps casual eyes out, not someone who takes the APK apart.
+     */
+    const val SERVER_APP_SECRET = ""
+    /** PattNG: our own source repository, shown in About; empty = the row is not shown. Fill in once it exists. */
+    const val SOURCE_CODE_URL = "https://github.com/nexa-labs-stack/Revo"
+    /** Telegram channel/group shown in About; empty = the row is hidden. */
+    const val TELEGRAM_URL = "https://t.me/Revo_Secure"
     const val AETHER_URL = "$GITHUB_URL/CluvexStudio/aether"
-    const val APP_WIKI_MODE = "$APP_URL/wiki/Mode"
     const val APP_PRIVACY_POLICY = "$GITHUB_RAW_URL/2dust/v2rayNG/master/CR.md"
-    const val APP_PROMOTION_URL = "aHR0cHM6Ly85LjIzNDQ1Ni54eXovYWJjLmh0bWw="
-    const val TG_CHANNEL_URL = "https://t.me/patt_channel_x"
 
     /** PattNG: the wallets the Donate dialog lists, network and address; an address is copied exactly as written here. */
-    val DONATION_WALLETS = listOf(
-        "USDT (BEP20)" to "0x76a768B53Ca77B43086946315f0BDF21156bF424",
-        "USDT (TRC20)" to "TU5gKvKqcXPn8itp1DouBCwcqGHMemBm8o",
-        "TON (TON)" to "UQAc-mZB3y7uxWHKiMmq0ORZEYgycWDWZ4V1k73HsXvTJx-i",
-        "BTC (BTC)" to "bc1q8cptsn497hlfay6ypaaladldlrjalvx2ah233g"
-    )
+    // PattNG: the original author's wallets are removed; put our own here if the Donate button is brought back.
+    val DONATION_WALLETS: List<Pair<String, String>> = emptyList()
 
-    /** PattNG: the author's ID the Donate dialog shows below the wallets, a link to the author's Telegram. */
-    const val AUTHOR_ID = "@patterniha"
-    const val AUTHOR_TELEGRAM_URL = "https://t.me/patterniha"
+    /** PattNG: the top bar's Donate (heart) and search buttons; off, they are not shown. */
+    const val SHOW_DONATE = false
+    const val SHOW_SEARCH_BUTTON = false
+
 
     const val DELAY_TEST_URL = "https://www.gstatic.com/generate_204"
     const val DELAY_TEST_URL2 = "https://www.google.com/generate_204"

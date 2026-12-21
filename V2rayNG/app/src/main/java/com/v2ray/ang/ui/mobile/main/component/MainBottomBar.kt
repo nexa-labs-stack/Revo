@@ -2,81 +2,94 @@ package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.colorFabActive
-import com.v2ray.ang.ui.mobile.compose.colorFabInactiveDark
-import com.v2ray.ang.ui.mobile.compose.colorFabInactiveLight
 import com.v2ray.ang.ui.mobile.main.MainAction
 import kotlinx.coroutines.launch
 
-private val KNOB_SIZE = 56.dp
-private val BAR_MAX_WIDTH = 480.dp
-private const val TEXT_MAX_SP = 14f
-private const val TEXT_MIN_SP = 10f
-private const val TEXT_LINE_HEIGHT_FACTOR = 1.3f
+private val KNOB_SIZE = 68.dp
+private val NOTCH_GAP = 7.dp
+private val BAR_HEIGHT = 64.dp
+private val BAR_CORNER = 28.dp
+private val BAR_MAX_WIDTH = 520.dp
 
 /**
- * Connection status bar: a rounded track with the status message and the round connect button.
+ * PattNG: the bar docked to the bottom of the screen, with a curved cutout in its top edge that holds the round
+ * connect button, and a button on each side: the server list on the left, the status page (the dashboard) on the
+ * right; the one whose page is open is tinted.
  *
- * The button always sits on the physical right edge, in left-to-right and right-to-left languages
- * alike, and never moves, so the bar can be used with one hand. The message is start-aligned (left
- * in LTR, right in RTL, next to the button). Tapping the track tests the current server. On wide
- * screens the bar is capped at [BAR_MAX_WIDTH] and centered.
+ * The three buttons keep their places in left-to-right and right-to-left languages alike, so the bar can be used with
+ * one hand. The status message, the delay and the IP are on the status page. On wide screens the bar is capped at
+ * [BAR_MAX_WIDTH] and centered.
  */
 @Composable
 fun MainBottomBar(
-    displayText: String,
     isRunning: Boolean,
     isDarkTheme: Boolean,
+    showDashboard: Boolean,
     onAction: (MainAction) -> Unit,
+    onShowDashboard: () -> Unit,
+    onShowList: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
     val rotationAnim = remember { Animatable(0f) }
-    val textLayoutDirection = LocalLayoutDirection.current
+    val colors = MaterialTheme.colorScheme
+    val density = LocalDensity.current
 
     LaunchedEffect(isRunning) {
         if (!isRunning) {
@@ -84,108 +97,158 @@ fun MainBottomBar(
         }
     }
 
-    // The track is tall enough for two lines of text at the largest size (at the current font scale), so
-    // its height is the same whether the message takes one line or two, in every language.
-    val twoLinesHeight = with(LocalDensity.current) {
-        (TEXT_MAX_SP * TEXT_LINE_HEIGHT_FACTOR * 2).sp.toDp()
+    val toggle: () -> Unit = {
+        if (!isRunning) {
+            scope.launch {
+                rotationAnim.animateTo(
+                    targetValue = 720f,
+                    animationSpec = tween(durationMillis = 3000)
+                )
+            }
+        }
+        onAction(MainAction.ToggleService)
     }
-    val trackHeight = maxOf(KNOB_SIZE + 4.dp, twoLinesHeight + 20.dp)
-    val knobInset = (trackHeight - KNOB_SIZE) / 2
+    val ringColor = if (isRunning) colorFabActive else colors.primary
+    val barShape = remember(density) {
+        with(density) {
+            NotchedBarShape(
+                cornerPx = BAR_CORNER.toPx(),
+                notchRadiusPx = (KNOB_SIZE / 2 + NOTCH_GAP).toPx()
+            )
+        }
+    }
 
     Box(
         modifier = modifier
-            // On wide screens (tablets, landscape) the bar keeps a phone-like width and stays centered
-            // instead of stretching across the whole screen.
             .widthIn(max = BAR_MAX_WIDTH)
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp)
     ) {
-        // Forced left-to-right so that the button stays on the physical right edge in every language;
-        // the message below gets the real layout direction back.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(trackHeight)
-            ) {
-                // The clipped layer is separate from the button so its shadow is never cut off.
+        // The bar starts half a button below the top of this box, so the button's middle is on the bar's top edge.
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = KNOB_SIZE / 2),
+            shape = barShape,
+            color = colors.surfaceContainer,
+            border = BorderStroke(1.dp, colors.outlineVariant)
+        ) {
+            // Forced left-to-right so that the side buttons keep their sides in every language;
+            // the message below gets the real layout direction back.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Box(
                     modifier = Modifier
-                        .matchParentSize()
-                        .shadow(elevation = 3.dp, shape = CircleShape)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(onClick = { onAction(MainAction.TestCurrentServer) })
-                )
-                CompositionLocalProvider(LocalLayoutDirection provides textLayoutDirection) {
-                    Box(
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .height(BAR_HEIGHT)
+                ) {
+                    Row(
                         modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .fillMaxWidth()
-                            // Room for the button on the right; absolute so it does not flip with the language.
-                            .absolutePadding(left = 20.dp, right = KNOB_SIZE + knobInset + 8.dp),
-                        contentAlignment = Alignment.CenterStart
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // At most two lines of a fixed line height, shrinking the font if needed, so a longer
-                        // message (for example a ping result in Persian) never makes the bar taller.
-                        var fontSizeSp by remember(displayText) { mutableFloatStateOf(TEXT_MAX_SP) }
-                        Text(
-                            text = displayText,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = fontSizeSp.sp,
-                                lineHeight = (fontSizeSp * TEXT_LINE_HEIGHT_FACTOR).sp,
-                                lineHeightStyle = LineHeightStyle(
-                                    alignment = LineHeightStyle.Alignment.Center,
-                                    trim = LineHeightStyle.Trim.None
-                                )
-                            ),
-                            textAlign = TextAlign.Start,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            onTextLayout = { layout ->
-                                if (layout.hasVisualOverflow && fontSizeSp > TEXT_MIN_SP) {
-                                    fontSizeSp = (fontSizeSp - 1f).coerceAtLeast(TEXT_MIN_SP)
-                                }
-                            },
-                            modifier = Modifier.semantics { contentDescription = displayText }
+                        BarSideButton(
+                            iconRes = R.drawable.ic_description_24dp,
+                            label = "کانفیگ‌ها",
+                            selected = !showDashboard,
+                            modifier = Modifier.weight(1f),
+                            onClick = onShowList
+                        )
+                        Spacer(Modifier.width(KNOB_SIZE + 24.dp))
+                        BarSideButton(
+                            iconRes = R.drawable.ic_stopwatch_24dp,
+                            label = "وضعیت",
+                            selected = showDashboard,
+                            modifier = Modifier.weight(1f),
+                            onClick = onShowDashboard
                         )
                     }
                 }
-                FloatingActionButton(
-                    onClick = {
-                        if (!isRunning) {
-                            scope.launch {
-                                rotationAnim.animateTo(
-                                    targetValue = 720f,
-                                    animationSpec = tween(durationMillis = 3000)
-                                )
-                            }
-                        }
-                        onAction(MainAction.ToggleService)
-                    },
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = knobInset)
-                        .size(KNOB_SIZE),
-                    shape = CircleShape,
-                    containerColor = if (isRunning) colorFabActive
-                    else if (isDarkTheme) colorFabInactiveDark
-                    else colorFabInactiveLight
-                ) {
-                    Icon(
-                        painter = if (isRunning) painterResource(R.drawable.ic_stop_24dp)
-                        else painterResource(R.drawable.ic_play_24dp),
-                        contentDescription = stringResource(
-                            if (isRunning) R.string.acc_stop else R.string.acc_start
-                        ),
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .graphicsLayer { rotationZ = rotationAnim.value }
-                    )
-                }
             }
         }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .size(KNOB_SIZE)
+                .clip(CircleShape)
+                .background(colors.surfaceContainerHigh)
+                .background(ringColor.copy(alpha = 0.14f))
+                .border(2.dp, ringColor, CircleShape)
+                .clickable(role = Role.Button, onClick = toggle),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = if (isRunning) painterResource(R.drawable.ic_stop_24dp)
+                else painterResource(R.drawable.ic_play_24dp),
+                contentDescription = stringResource(
+                    if (isRunning) R.string.acc_stop else R.string.acc_start
+                ),
+                tint = ringColor,
+                modifier = Modifier
+                    .size(30.dp)
+                    .graphicsLayer { rotationZ = rotationAnim.value }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BarSideButton(
+    iconRes: Int,
+    label: String,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** A bar with rounded top corners and a round cutout, centered on its top edge, for the connect button. */
+private class NotchedBarShape(
+    private val cornerPx: Float,
+    private val notchRadiusPx: Float
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val bar = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    left = 0f,
+                    top = 0f,
+                    right = size.width,
+                    bottom = size.height,
+                    topLeftCornerRadius = CornerRadius(cornerPx, cornerPx),
+                    topRightCornerRadius = CornerRadius(cornerPx, cornerPx),
+                    bottomRightCornerRadius = CornerRadius.Zero,
+                    bottomLeftCornerRadius = CornerRadius.Zero
+                )
+            )
+        }
+        val notch = Path().apply {
+            addOval(Rect(center = Offset(size.width / 2f, 0f), radius = notchRadiusPx))
+        }
+        return Outline.Generic(Path.combine(PathOperation.Difference, bar, notch))
     }
 }

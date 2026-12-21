@@ -1,6 +1,10 @@
 package com.v2ray.ang.ui.mobile.main
 
 import android.content.Intent
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import android.content.res.Configuration
 import android.net.VpnService
 import android.os.Build
@@ -116,18 +120,54 @@ open class MainActivity : HelperBaseComponentActivity() {
 
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
         handleRefreshIntent(intent)
+        handleActivationIntent(intent)
+
+        // A subscription just added is connected to once its configurations are in (see AutoConnectManager)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                com.v2ray.ang.handler.AutoConnectManager.request.collect { request ->
+                    if (request != null) {
+                        com.v2ray.ang.handler.AutoConnectManager.consume()
+                        mainViewModel.onAction(MainAction.RefreshGroups)
+                        mainViewModel.updateSelectedGuid(request.guid)
+                        handleMainAction(MainAction.RestartService)
+                    }
+                }
+            }
+        }
     }
 
     override fun onStart() {
         super.onStart()
         // The service can have gone away while the screen was not shown, without a word if its process died.
         mainViewModel.onAction(MainAction.RefreshServiceState)
+        // Revo: a subscription not updated for a day is updated now.
+        com.v2ray.ang.handler.SubscriptionUpdater.catchUpStale()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleRefreshIntent(intent)
+        handleActivationIntent(intent)
+    }
+
+    /** revo://activate?code=…, from the bot's page: the code is tried at once. */
+    private fun handleActivationIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (!com.v2ray.ang.handler.ServerApi.enabled) return
+        if (data.scheme != "revo" || data.host != "activate") return
+        val code = data.getQueryParameter("code")?.trim().orEmpty()
+        intent?.data = null
+        if (code.isEmpty() || code.length > 128) return
+        lifecycleScope.launch {
+            val error = com.v2ray.ang.handler.AccessManager.submit(code)
+            android.widget.Toast.makeText(
+                this@MainActivity,
+                error ?: "کد دسترسی ثبت شد",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun handleRefreshIntent(intent: Intent?) {
@@ -170,7 +210,6 @@ open class MainActivity : HelperBaseComponentActivity() {
             is MainAction.SelectServer -> setSelectServer(action.guid)
             is MainAction.EditServer -> editServer(action.guid, action.profile)
             is MainAction.CopyDonationAddress -> copyDonationAddress(action.address)
-            MainAction.OpenAuthorTelegram -> Utils.openUri(this, AppConfig.AUTHOR_TELEGRAM_URL)
             else -> mainViewModel.onAction(action)
         }
     }
@@ -192,10 +231,6 @@ open class MainActivity : HelperBaseComponentActivity() {
             MainDestination.CheckUpdate -> Intent(this, CheckUpdateActivity::class.java)
             MainDestination.BackupRestore -> Intent(this, BackupActivity::class.java)
             MainDestination.About -> Intent(this, AboutActivity::class.java)
-            MainDestination.TelegramChannel -> {
-                Utils.openUri(this, AppConfig.TG_CHANNEL_URL)
-                return
-            }
         }
         settingsActivityLauncher.launch(intent)
     }
@@ -212,6 +247,7 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun requestServiceStart() {
+        if (com.v2ray.ang.handler.ForcedUpdateManager.isLocked() || com.v2ray.ang.handler.AccessManager.isLocked()) return
         if (!SettingsManager.isVpnMode()) {
             startV2Ray()
             return
@@ -283,6 +319,7 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun editServer(guid: String, profile: ProfileItem) {
+        if (com.v2ray.ang.handler.PresetSubscriptionManager.isLocked(profile.subscriptionId)) return
         val activityClass = when (profile.configType) {
             EConfigType.CUSTOM, EConfigType.CUSTOM_OUTBOUND -> ServerCustomConfigActivity::class.java
             EConfigType.POLICYGROUP -> ServerGroupActivity::class.java

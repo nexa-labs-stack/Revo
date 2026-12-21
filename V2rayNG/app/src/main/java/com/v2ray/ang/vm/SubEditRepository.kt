@@ -7,6 +7,8 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.handler.AutoConnectManager
+import com.v2ray.ang.handler.ImportPolicy
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
@@ -129,8 +131,15 @@ class SubEditRepository : SubEditSource, SubscriptionListSource {
             val key = subId.ifBlank { Utils.getUuid() }
             val subItem = MmkvManager.decodeSubscription(key) ?: SubscriptionItem()
             edit(subItem)
+            if (subItem.presetId.isNullOrBlank() && subItem.url.isNotBlank() && !ImportPolicy.allowsSubUrl(subItem.url)) {
+                ImportPolicy.notifyBlocked()
+                return@withContext null
+            }
+            val isNew = subId.isBlank() && subItem.presetId.isNullOrBlank() && subItem.url.isNotBlank()
+            val wasFirst = isNew && AutoConnectManager.noteAdding()
             MmkvManager.tryEncodeSubscription(key, subItem) ?: return@withContext null
             SubscriptionUpdater.syncOne(subId = key)
+            if (isNew) AutoConnectManager.updateAndConnect(key, subItem, wasFirst)
             SettingsChangeManager.makeSetupGroupTab()
             key
         }
